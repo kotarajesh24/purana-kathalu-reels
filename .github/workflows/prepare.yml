@@ -45,6 +45,23 @@ jobs:
           sudo apt-get install -y -qq ffmpeg libraqm0 >/dev/null
           pip install -q -r requirements.txt kaggle
 
+      - name: Diagnostics (no secret values, only whether they are set)
+        run: |
+          mkdir -p out
+          python - <<'PY'
+          import json, os, subprocess
+          k = os.environ.get("KAGGLE_KEY", "")
+          d = {s: bool(os.environ.get(s)) for s in ["CF_ACCOUNT_ID", "CF_API_TOKEN", "KAGGLE_USERNAME", "KAGGLE_KEY"]}
+          d["kaggle_key_type"] = "none" if not k else ("KGAT access token" if k.startswith("KGAT_") else f"legacy ({len(k)} chars)")
+          if k.startswith("KGAT_"):
+              os.environ["KAGGLE_API_TOKEN"] = k
+          if d["KAGGLE_USERNAME"] and k:
+              r = subprocess.run(["kaggle", "kernels", "list", "--mine", "--page-size", "1"], capture_output=True, text=True)
+              d["kaggle_cli"] = (r.stdout + r.stderr)[-500:].replace(k, "***")
+          json.dump(d, open("out/diagnostics.json", "w"), indent=2)
+          print(json.dumps(d, indent=2))
+          PY
+
       - name: Prepare
         run: |
           EPS="${{ inputs.episode }}"
@@ -58,7 +75,9 @@ jobs:
             if [ "${{ inputs.redo }}" != "true" ] && gh release download "$TAG" -p "$ID.meta.json" -D out --clobber 2>/dev/null; then
               # done unless some art fell back to placeholders, or AI video is now possible but missing
               if ! grep -q procedural out/$ID.meta.json && { [ -z "$KAGGLE_USERNAME" ] || ! grep -q '"ai_clips": 0' out/$ID.meta.json; }; then
-                echo "$ID already prepared"; continue
+                echo "$ID already prepared"
+                cp out/diagnostics.json out/diagnostics-$ID.json && gh release upload "$TAG" out/diagnostics-$ID.json --clobber
+                continue
               fi
               echo "$ID needs another pass; reusing its existing files"
               gh release download "$TAG" -p work.tar.gz -D out --clobber && tar xzf out/work.tar.gz -C $W
@@ -77,7 +96,8 @@ jobs:
             cat out/$ID.meta.json
             grep -q '"voice_ok": true' out/$ID.meta.json || echo "::warning::Voiceover missing in $ID"
             (cd $W && tar czf ../work.tar.gz img*.jpg voice* clip*.mp4 assets.json 2>/dev/null || tar czf ../work.tar.gz img*.jpg voice* assets.json)
-            gh release upload "$TAG" out/work.tar.gz out/preview-$ID.mp4 out/$ID.meta.json --clobber
+            cp out/diagnostics.json out/diagnostics-$ID.json
+            gh release upload "$TAG" out/work.tar.gz out/preview-$ID.mp4 out/$ID.meta.json out/diagnostics-$ID.json --clobber
             echo "::endgroup::"
             echo "Preview: https://github.com/${{ github.repository }}/releases/tag/$TAG"
           done

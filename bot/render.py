@@ -202,7 +202,9 @@ def prepare_assets(ep, cfg, work, offline):
         if not img.exists() or retry_art or not s.get("image"):
             if s.get("image"):
                 seed = int(s.get("seed", zlib.crc32(eid.encode()) % 10000 + i))
+                images.ERRORS.clear()
                 a["image_src"] = images.get_image(s["image"], img, seed=seed, allow_online=not offline)
+                a["image_errors"] = sorted(set(images.ERRORS))[:3]
             else:
                 # outro: reuse the first scene's art so the ending matches the hook
                 shutil.copy(work / "img0.jpg", img)  # refreshed each run below
@@ -259,7 +261,10 @@ def render(ep_path, offline=False, out_dir=None, stage="all", require_voice=Fals
     meta = {"id": eid, "duration": round(total, 2), "voice_ok": voice_ok,
             "images": [assets[str(i)].get("image_src") for i in range(len(segs))],
             "ai_clips": sum((work / f"clip{i}.mp4").exists() for i in range(len(segs))),
-            "image_errors": sorted(set(images.ERRORS))[:6]}
+            "image_errors": sorted({e for i in range(len(segs)) for e in assets[str(i)].get("image_errors", [])})[:6]}
+    ks = work / "kaggle_status.json"
+    if ks.exists():
+        meta["kaggle"] = json.loads(ks.read_text())
     (out_dir / f"{eid}.meta.json").write_text(json.dumps(meta, indent=2))
     print(f"done: {final} {meta}")
     return final

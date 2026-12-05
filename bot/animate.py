@@ -25,10 +25,23 @@ def kaggle(*args, check=True):
     return r.stdout
 
 
+def status(work, **kw):
+    Path(work, "kaggle_status.json").write_text(json.dumps(kw, indent=2)[:4000])
+
+
 def main(ep_path, work, base_url, timeout_min=80, budget_min=70):
+    try:
+        return _main(ep_path, work, base_url, timeout_min, budget_min)
+    except Exception as e:
+        status(work, stage="exception", error=str(e)[:1500])
+        raise
+
+
+def _main(ep_path, work, base_url, timeout_min, budget_min):
     user, key = os.environ.get("KAGGLE_USERNAME"), os.environ.get("KAGGLE_KEY", "")
     if not (user and key):
         print("Kaggle not configured; skipping AI animation (stills will be used)")
+        status(work, stage="skipped", reason="KAGGLE_USERNAME or KAGGLE_KEY secret is empty")
         return 0
     if key.startswith("KGAT_"):  # newer Kaggle API tokens
         os.environ["KAGGLE_API_TOKEN"] = key
@@ -53,14 +66,16 @@ def main(ep_path, work, base_url, timeout_min=80, budget_min=70):
             "enable_gpu": True, "enable_internet": True,
             "dataset_sources": [], "competition_sources": [], "kernel_sources": [],
         }))
-        print(kaggle("kernels", "push", "-p", d))
+        pushed = kaggle("kernels", "push", "-p", d)
+        print(pushed)
+        status(work, stage="pushed", push_output=pushed[-800:])
     start = time.time()
-    status = ""
+    status_line = ""
     while time.time() - start < timeout_min * 60:
         time.sleep(60)
-        status = kaggle("kernels", "status", slug, check=False).lower()
-        print(f"  [{int((time.time() - start) / 60)} min] {status.strip()}")
-        if any(w in status for w in ("complete", "error", "cancel")):
+        status_line = kaggle("kernels", "status", slug, check=False).lower().strip()
+        print(f"  [{int((time.time() - start) / 60)} min] {status_line}")
+        if any(w in status_line for w in ("complete", "error", "cancel")):
             break
     out = work / "kaggle_out"
     shutil.rmtree(out, ignore_errors=True)
@@ -71,8 +86,12 @@ def main(ep_path, work, base_url, timeout_min=80, budget_min=70):
         shutil.move(str(f), work / f.name)
         n += 1
     rep = out / "report.json"
-    if rep.exists():
-        print(rep.read_text())
+    report = json.loads(rep.read_text()) if rep.exists() else None
+    log = ""
+    for f in out.glob("*.log"):
+        log = f.read_text(errors="ignore")[-1500:]
+    status(work, stage="finished", kaggle_status=status_line, clips=n, jobs=len(jobs),
+           report=report, log_tail=log if not n else "")
     print(f"AI clips received: {n}/{len(jobs)}")
     return n
 

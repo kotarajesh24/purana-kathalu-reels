@@ -5,6 +5,7 @@ One reel a day, fully automated, zero cost.
 | Step | Who / what | Cost |
 |---|---|---|
 | Pick a timely story, write the Telugu script and image prompts, learn from stats | Claude scheduled task (your subscription), following `CLAUDE_DAILY.md` | included |
+| AI video clips | Open-source LTX-Video on Kaggle's free GPU (30 h/week), via `bot/animate.py` | free |
 | AI images | Cloudflare Workers AI free tier, else Pollinations, else drawn mandala art | free |
 | Telugu voiceover | Microsoft Edge neural voice `te-IN-MohanNeural` via `edge-tts` | free |
 | Background music | Synthesized tanpura drone (`bot/music.py`), copyright-free | free |
@@ -34,12 +35,15 @@ In the repo, go to Settings → Secrets and variables → Actions → **New repo
 | `IG_ACCESS_TOKEN` | yes | token from step 2.5 |
 | `GH_PAT` | yes, for auto-refresh | GitHub → Settings → Developer settings → Fine-grained token, this repo only, permission **Secrets: Read and write** |
 | `CF_ACCOUNT_ID`, `CF_API_TOKEN` | recommended | Cloudflare dashboard → Workers AI → "Use REST API" (free tier, no card) |
+| `KAGGLE_USERNAME`, `KAGGLE_KEY` | for AI video | kaggle.com (free; verify your phone in Settings) → Settings → API → Create New Token |
 
 ### 4. First run (preview)
-Go to Actions → **Render and publish reel** → Run workflow, keeping "preview only" ticked. Download the reel from the run's artifacts and check it. When you're happy, the daily schedule takes over. To post right away, run the workflow with "preview only" unticked.
+Every push of an episode runs **Prepare** automatically. Open the repo's **Releases** page → `work-<date>` → `preview-<date>.mp4`.
+After adding new secrets (e.g. Kaggle), go to Actions → Prepare → Run workflow with "redo" ticked. When you're happy, the daily schedule takes over. To post right away, run the workflow with "preview only" unticked.
 
 ## Daily flow
 - Morning: the Claude scheduled task writes `episodes/<date>.json` for the next days and pushes it.
+- On push, **Prepare** makes the images, voice and AI video clips, and puts a preview on the `work-<date>` release page (watchable on your phone).
 - 18:47 IST: Actions renders, hosts the mp4 on a GitHub Release (old ones auto-deleted), posts it, and saves stats to `data/`.
 - If Claude ever misses a day, the oldest unposted episode is used.
 

@@ -151,7 +151,15 @@ def render_scene(i, seg, cfg, work, dur, audio, zoom_in):
         cmd += ["-i", str(png)]
     cmd += ["-i", str(audio)]
     a_idx = 2 + len(pngs)
-    filt.append(f"[0:v]scale=1620:2880,zoompan=z='{z}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={n}:s={W}x{H}:fps={FPS}[bg]")
+    clip = work / f"clip{i}.mp4"
+    if clip.exists() and clip.stat().st_size > 10000:
+        clen = tts.duration(clip)
+        slow = max(1.0, min(1.6, dur / clen))  # stretch short clips a little, then hold the last frame
+        cmd[cmd.index(str(img))] = str(clip)
+        filt.append(f"[0:v]setpts=PTS*{slow:.3f},scale={W}:{H}:force_original_aspect_ratio=increase:flags=lanczos,"
+                    f"crop={W}:{H},unsharp=5:5:0.5,fps={FPS},tpad=stop_mode=clone:stop_duration={dur:.3f},trim=0:{dur:.3f},setpts=PTS-STARTPTS[bg]")
+    else:
+        filt.append(f"[0:v]scale=1620:2880,zoompan=z='{z}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={n}:s={W}x{H}:fps={FPS}[bg]")
     filt.append("[bg][1:v]overlay=0:0[s0]")
     last = "s0"
     for k, (_, a, b) in enumerate(pngs):
@@ -167,46 +175,72 @@ def render_scene(i, seg, cfg, work, dur, audio, zoom_in):
     return out
 
 
-def render(ep_path, offline=False, out_dir=None):
-    _check_shaping()
-    cfg = json.loads((ROOT / "config.json").read_text(encoding="utf-8"))
-    ep = json.loads(Path(ep_path).read_text(encoding="utf-8"))
-    eid = ep["id"]
-    out_dir = Path(out_dir or ROOT / "out")
-    work = out_dir / f"work_{eid}"
-    shutil.rmtree(work, ignore_errors=True)
-    work.mkdir(parents=True)
-    voice = ep.get("voice") or cfg.get("voice", "te-IN-MohanNeural")
-
+def segments(ep, cfg):
     segs = [dict(s) for s in ep["segments"]]
     segs[0]["_title"] = ep.get("title")
     segs[0]["_part"] = ep.get("subtitle")
     segs.append({"say": cfg["cta_te"], "image": None, "seed": 999})
     for s in segs:
         s.setdefault("show", s["say"])
+    return segs
 
-    meta = {"id": eid, "images": [], "voice_ok": True}
+
+def prepare_assets(ep, cfg, work, offline):
+    """Images + voice for every segment. Cached: existing files are reused."""
+    eid = ep["id"]
+    voice = ep.get("voice") or cfg.get("voice", "te-IN-MohanNeural")
+    mf = work / "assets.json"
+    assets = json.loads(mf.read_text()) if mf.exists() else {}
+    segs = segments(ep, cfg)
+    for i, s in enumerate(segs):
+        key = str(i)
+        a = assets.get(key, {})
+        img = work / f"img{i}.jpg"
+        if not img.exists():
+            if s.get("image"):
+                seed = int(s.get("seed", zlib.crc32(eid.encode()) % 10000 + i))
+                a["image_src"] = images.get_image(s["image"], img, seed=seed, allow_online=not offline)
+            else:
+                # outro: reuse the first scene's art so the ending matches the hook
+                shutil.copy(work / "img0.jpg", img)
+                a["image_src"] = "reuse"
+        audio = Path(a["audio"]) if a.get("audio") else None
+        if not (audio and (work / audio.name).exists() and a.get("voice_ok")):
+            text = EMOJI.sub("", s["say"])
+            if offline:
+                f = work / f"voice{i}.wav"
+                a["seconds"], a["voice_ok"] = tts.silent(tts.estimate(text), f), False
+            else:
+                f, a["seconds"], a["voice_ok"] = tts.synth(text, voice, work / f"voice{i}.mp3",
+                                                         rate=cfg.get("voice_rate", "+0%"))
+            a["audio"] = Path(f).name
+        assets[key] = a
+        print(f"segment {i + 1}/{len(segs)}: image={a.get('image_src')} voice_ok={a['voice_ok']}")
+        mf.write_text(json.dumps(assets, indent=2))
+    return segs, assets
+
+
+def render(ep_path, offline=False, out_dir=None, stage="all", require_voice=False):
+    _check_shaping()
+    cfg = json.loads((ROOT / "config.json").read_text(encoding="utf-8"))
+    ep = json.loads(Path(ep_path).read_text(encoding="utf-8"))
+    eid = ep["id"]
+    out_dir = Path(out_dir or ROOT / "out")
+    work = out_dir / f"work_{eid}"
+    work.mkdir(parents=True, exist_ok=True)
+
+    segs, assets = prepare_assets(ep, cfg, work, offline)
+    voice_ok = all(assets[str(i)]["voice_ok"] for i in range(len(segs)))
+    if stage == "assets":
+        return work
+    if require_voice and not voice_ok:
+        raise SystemExit("Voiceover failed for at least one segment; refusing to make a silent reel.")
+
     files = []
     for i, s in enumerate(segs):
-        print(f"segment {i + 1}/{len(segs)}")
-        seed = int(s.get("seed", zlib.crc32(eid.encode()) % 10000 + i))
-        if s.get("image"):
-            src = images.get_image(s["image"], work / f"img{i}.jpg", seed=seed, allow_online=not offline)
-        else:
-            # outro: reuse the first scene's art so the ending matches the hook
-            shutil.copy(work / "img0.jpg", work / f"img{i}.jpg")
-            src = "reuse"
-        meta["images"].append(src)
-        if offline:
-            audio = work / f"voice{i}.wav"
-            secs = tts.silent(tts.estimate(EMOJI.sub("", s["say"])), audio)
-            ok = False
-        else:
-            audio, secs, ok = tts.synth(EMOJI.sub("", s["say"]), voice, work / f"voice{i}.mp3",
-                                       rate=cfg.get("voice_rate", "+0%"))
-        meta["voice_ok"] &= ok
-        dur = secs + 0.45
-        files.append(render_scene(i, s, cfg, work, dur, audio, zoom_in=(i % 2 == 0)))
+        a = assets[str(i)]
+        dur = a["seconds"] + 0.45
+        files.append(render_scene(i, s, cfg, work, dur, work / a["audio"], zoom_in=(i % 2 == 0)))
 
     lst = work / "list.txt"
     lst.write_text("".join(f"file '{f.name}'\n" for f in files))
@@ -219,9 +253,11 @@ def render(ep_path, offline=False, out_dir=None):
          "[0:a]loudnorm=I=-15:TP=-1.5:LRA=11[v];[1:a]volume=0.20[m];[v][m]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95[a]",
          "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
          "-movflags", "+faststart", str(final)])
-    meta["duration"] = round(total, 2)
+    meta = {"id": eid, "duration": round(total, 2), "voice_ok": voice_ok,
+            "images": [assets[str(i)].get("image_src") for i in range(len(segs))],
+            "ai_clips": sum((work / f"clip{i}.mp4").exists() for i in range(len(segs)))}
     (out_dir / f"{eid}.meta.json").write_text(json.dumps(meta, indent=2))
-    print(f"done: {final} ({total:.1f}s) images={meta['images']} voice_ok={meta['voice_ok']}")
+    print(f"done: {final} {meta}")
     return final
 
 
@@ -230,5 +266,7 @@ if __name__ == "__main__":
     ap.add_argument("episode")
     ap.add_argument("--offline", action="store_true", help="no network: procedural art, silent voice")
     ap.add_argument("--out", default=None)
+    ap.add_argument("--stage", choices=["assets", "all"], default="all")
+    ap.add_argument("--require-voice", action="store_true")
     a = ap.parse_args()
-    render(a.episode, offline=a.offline, out_dir=a.out)
+    render(a.episode, offline=a.offline, out_dir=a.out, stage=a.stage, require_voice=a.require_voice)

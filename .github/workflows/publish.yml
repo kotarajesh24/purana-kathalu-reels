@@ -48,25 +48,31 @@ jobs:
         id: pick
         run: |
           EP="${{ inputs.episode }}"
-          TODAY=$(TZ=Asia/Kolkata date +%F)
-          if [ -z "$EP" ] && [ -f "episodes/$TODAY.json" ]; then EP="episodes/$TODAY.json"; fi
-          if [ -z "$EP" ]; then
-            EP=$(python - <<'PY'
-          import json, glob, os
-          posted = {p["id"] for p in json.load(open("data/posted.json"))}
-          left = [f for f in sorted(glob.glob("episodes/*.json")) if os.path.basename(f)[:-5] not in posted]
-          print(left[0] if left else "")
-          PY
-          )
-          fi
+          [ -z "$EP" ] && EP=$(python -m bot.pick next)
           if [ -z "$EP" ]; then echo "::warning::No unposted episode available"; echo "ep=" >> $GITHUB_OUTPUT; exit 0; fi
           echo "ep=$EP" >> $GITHUB_OUTPUT
           echo "id=$(basename $EP .json)" >> $GITHUB_OUTPUT
           echo "Using $EP"
 
+      - name: Fetch prepared work files (images, voice, AI clips)
+        if: steps.pick.outputs.ep != ''
+        run: |
+          ID=${{ steps.pick.outputs.id }}
+          mkdir -p out/work_$ID
+          if gh release download "work-$ID" -p work.tar.gz -D out --clobber 2>/dev/null; then
+            tar xzf out/work.tar.gz -C out/work_$ID && echo "Using prepared files: $(ls out/work_$ID | tr '\n' ' ')"
+          else
+            echo "::warning::No prepared files for $ID; generating now (no AI video clips)"
+          fi
+
       - name: Render
         if: steps.pick.outputs.ep != ''
-        run: python -m bot.render "${{ steps.pick.outputs.ep }}"
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.preview_only }}" = "true" ]; then
+            python -m bot.render "${{ steps.pick.outputs.ep }}"
+          else
+            python -m bot.render "${{ steps.pick.outputs.ep }}" --require-voice
+          fi
 
       - name: Keep a downloadable copy
         if: steps.pick.outputs.ep != ''
@@ -110,5 +116,7 @@ jobs:
         continue-on-error: true
         run: |
           KEEP=$(python -c "import json;print(json.load(open('config.json')).get('keep_releases_days',10))")
-          gh release list --limit 200 --json tagName -q '.[].tagName' | grep '^ep-' | sort -r | tail -n +$((KEEP+1)) | \
-            while read t; do gh release delete "$t" --yes --cleanup-tag; done
+          for P in ep work; do
+            gh release list --limit 200 --json tagName -q '.[].tagName' | grep "^$P-" | sort -r | tail -n +$((KEEP+1)) | \
+              while read t; do gh release delete "$t" --yes --cleanup-tag; done
+          done

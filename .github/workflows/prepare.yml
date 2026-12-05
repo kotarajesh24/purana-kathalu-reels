@@ -1,0 +1,77 @@
+name: Prepare episodes (images, voice, AI video, preview)
+
+on:
+  push:
+    branches: [main]
+    paths: ["episodes/**", "bot/**", "config.json"]
+  schedule:
+    - cron: "11 8 * * *"   # 13:41 IST safety net, in case a push didn't trigger
+  workflow_dispatch:
+    inputs:
+      episode:
+        description: "Episode file to (re)prepare. Blank = next unposted ones"
+        required: false
+      redo:
+        description: "Rebuild even if already prepared"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: prepare
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+      CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+      POLLINATIONS_TOKEN: ${{ secrets.POLLINATIONS_TOKEN }}
+      KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+      KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg libraqm0 >/dev/null
+          pip install -q -r requirements.txt kaggle
+
+      - name: Prepare
+        run: |
+          EPS="${{ inputs.episode }}"
+          [ -z "$EPS" ] && EPS=$(python -m bot.pick upcoming 3)
+          [ -z "$EPS" ] && { echo "::notice::No unposted episodes"; exit 0; }
+          for EP in $EPS; do
+            ID=$(basename "$EP" .json)
+            TAG="work-$ID"
+            if [ "${{ inputs.redo }}" != "true" ] && gh release view "$TAG" --json assets -q '.assets[].name' 2>/dev/null | grep -q work.tar.gz; then
+              echo "$ID already prepared"; continue
+            fi
+            echo "::group::Assets $ID"
+            python -m bot.render "$EP" --stage assets
+            W=out/work_$ID
+            gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --prerelease --title "Work files $ID" --notes "Images, voice, AI clips and a preview for episode $ID"
+            gh release upload "$TAG" $W/img*.jpg --clobber
+            echo "::endgroup::"
+            echo "::group::AI video $ID"
+            python -m bot.animate "$EP" "$W" --image-base-url "https://github.com/${{ github.repository }}/releases/download/$TAG" || echo "::warning::AI animation failed for $ID; stills will be used"
+            echo "::endgroup::"
+            echo "::group::Preview $ID"
+            python -m bot.render "$EP"
+            cp out/$ID.mp4 out/preview-$ID.mp4
+            cat out/$ID.meta.json
+            grep -q '"voice_ok": true' out/$ID.meta.json || echo "::warning::Voiceover missing in $ID"
+            (cd $W && tar czf ../work.tar.gz img*.jpg voice* clip*.mp4 assets.json 2>/dev/null || tar czf ../work.tar.gz img*.jpg voice* assets.json)
+            gh release upload "$TAG" out/work.tar.gz out/preview-$ID.mp4 out/$ID.meta.json --clobber
+            echo "::endgroup::"
+            echo "Preview: https://github.com/${{ github.repository }}/releases/tag/$TAG"
+          done

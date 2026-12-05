@@ -36,7 +36,8 @@ Rotate sources: Ramayana, Mahabharata, Bhagavatam, Shiva and Devi Puranas, Telug
   "source": "scripture / chapter the story comes from",
   "why_today": "one line: why this story on this date",
   "segments": [
-    {"say": "Telugu narration", "image": "English image prompt for this scene"}
+    {"say": "Telugu narration", "image": "English image prompt for this scene",
+     "motion": "optional: what should move in the AI video clip, e.g. 'elephant raises trunk, water ripples'"}
   ],
   "caption": "Telugu caption, 2-3 lines, ending with a question to drive comments",
   "hashtags": ["#..."]
@@ -45,12 +46,14 @@ Rotate sources: Ramayana, Mahabharata, Bhagavatam, Shiva and Devi Puranas, Telug
 Rules:
 - **Hook first.** Segment 1 is a surprising fact or question in one or two short sentences
   (e.g. "ఒక ఏనుగు వెయ్యి సంవత్సరాలు మొసలితో పోరాడింది..."). Never start with "ఒకప్పుడు".
-- 5-7 segments; each `say` at most ~130 characters. Whole narration about 35-50 seconds.
+- 7-9 segments; each `say` about 60-100 characters (4-6 seconds), so the visuals change often.
+  Whole narration about 40-55 seconds.
 - Simple spoken Telugu, correct spelling, no English words in `say`. End with a one-line
   message or moral. The call to follow is added automatically, so don't write one.
 - Stay faithful to the scriptures; if versions differ, use the best-known Telugu telling.
   Be reverent. No politics, no caste content, no claims that put down other faiths or sects.
-- Image prompts: describe the scene concretely (characters, setting, light, mood). The renderer
+- Image prompts: one clear subject and action per scene (image-to-video works best with simple,
+  centred compositions). Describe the scene concretely (characters, setting, light, mood). The renderer
   adds the art style. No text in images, no real or living people, no film stills or characters.
 - 8-12 hashtags: mix broad (#TeluguReels, #Telugu) and story-specific; always include #PuranaKathalu.
 
@@ -64,6 +67,11 @@ Rules:
 - Commit only `episodes/` and `data/learnings.md`, with a message like
   `episode: 2026-12-09 Markandeya`, then push to `main`.
 
-## 6. Report
+## 6. After pushing
+Pushing an episode starts the **Prepare** workflow (images, voice, Kaggle AI video, preview).
+Its preview lands on the release page `work-<date>`. Check yesterday's `work-*.meta.json`
+if it's there: `voice_ok` false or `ai_clips` 0 means something needs attention; say so in the report.
+
+## 7. Report
 End with 3 lines: the episodes written (date, title, why), one insight from the numbers, and anything
 that needs the owner's attention (e.g. workflow failures seen in `data/renders`, voice_ok false).

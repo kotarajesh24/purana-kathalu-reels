@@ -1,0 +1,114 @@
+name: Render and publish reel
+
+on:
+  schedule:
+    - cron: "17 13 * * *"   # 18:47 IST every day
+  workflow_dispatch:
+    inputs:
+      episode:
+        description: "Episode file (blank = today's, else oldest unposted)"
+        required: false
+      preview_only:
+        description: "Render only (download from the run's artifacts), do not post"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  reel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+      IG_USER_ID: ${{ secrets.IG_USER_ID }}
+      CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+      CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+      POLLINATIONS_TOKEN: ${{ secrets.POLLINATIONS_TOKEN }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg libraqm0 >/dev/null
+          pip install -q -r requirements.txt
+
+      - name: Pick episode
+        id: pick
+        run: |
+          EP="${{ inputs.episode }}"
+          TODAY=$(TZ=Asia/Kolkata date +%F)
+          if [ -z "$EP" ] && [ -f "episodes/$TODAY.json" ]; then EP="episodes/$TODAY.json"; fi
+          if [ -z "$EP" ]; then
+            EP=$(python - <<'PY'
+          import json, glob, os
+          posted = {p["id"] for p in json.load(open("data/posted.json"))}
+          left = [f for f in sorted(glob.glob("episodes/*.json")) if os.path.basename(f)[:-5] not in posted]
+          print(left[0] if left else "")
+          PY
+          )
+          fi
+          if [ -z "$EP" ]; then echo "::warning::No unposted episode available"; echo "ep=" >> $GITHUB_OUTPUT; exit 0; fi
+          echo "ep=$EP" >> $GITHUB_OUTPUT
+          echo "id=$(basename $EP .json)" >> $GITHUB_OUTPUT
+          echo "Using $EP"
+
+      - name: Render
+        if: steps.pick.outputs.ep != ''
+        run: python -m bot.render "${{ steps.pick.outputs.ep }}"
+
+      - name: Keep a downloadable copy
+        if: steps.pick.outputs.ep != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: reel-${{ steps.pick.outputs.id }}
+          path: |
+            out/${{ steps.pick.outputs.id }}.mp4
+            out/${{ steps.pick.outputs.id }}.meta.json
+          retention-days: 7
+
+      - name: Host video and publish to Instagram
+        if: steps.pick.outputs.ep != '' && !(github.event_name == 'workflow_dispatch' && inputs.preview_only)
+        run: |
+          ID=${{ steps.pick.outputs.id }}
+          F=out/$ID.mp4
+          gh release create "ep-$ID" "$F" --title "Episode $ID" --notes "Auto-rendered reel" || gh release upload "ep-$ID" "$F" --clobber
+          PLAIN="https://github.com/${{ github.repository }}/releases/download/ep-$ID/$ID.mp4"
+          SIGNED=$(curl -s -o /dev/null -w '%{redirect_url}' "$PLAIN" || true)
+          LITTER=$(curl -s -F reqtype=fileupload -F time=72h -F "fileToUpload=@$F" https://litterbox.catbox.moe/resources/internals/api.php || true)
+          case "$LITTER" in https://*) ;; *) LITTER="";; esac
+          python -m bot.publish "${{ steps.pick.outputs.ep }}" --url "$LITTER" --url "$SIGNED" --url "$PLAIN"
+
+      - name: Update insights
+        if: always() && env.IG_ACCESS_TOKEN != ''
+        continue-on-error: true
+        run: python -m bot.insights
+
+      - name: Save render notes and data
+        if: always()
+        run: |
+          mkdir -p data/renders
+          cp out/*.meta.json data/renders/ 2>/dev/null || true
+          git config user.name "reel-bot"
+          git config user.email "reel-bot@users.noreply.github.com"
+          git add data
+          if ! git diff --cached --quiet; then git commit -m "data: posting results and insights"; git pull --rebase -q; git push; fi
+
+      - name: Delete old video releases
+        if: always()
+        continue-on-error: true
+        run: |
+          KEEP=$(python -c "import json;print(json.load(open('config.json')).get('keep_releases_days',10))")
+          gh release list --limit 200 --json tagName -q '.[].tagName' | grep '^ep-' | sort -r | tail -n +$((KEEP+1)) | \
+            while read t; do gh release delete "$t" --yes --cleanup-tag; done

@@ -3,7 +3,7 @@ name: Prepare episodes (images, voice, AI video, preview)
 on:
   push:
     branches: [main]
-    paths: ["episodes/**", "bot/**", "config.json"]
+    paths: ["episodes/**", "bot/**", "config.json", ".github/workflows/prepare.yml"]
   schedule:
     - cron: "11 8 * * *"   # 13:41 IST safety net, in case a push didn't trigger
   workflow_dispatch:
@@ -43,7 +43,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg libraqm0 >/dev/null
-          pip install -q -r requirements.txt kaggle
+          pip install -q -r requirements.txt kaggle six
 
       - name: Diagnostics (no secret values, only whether they are set)
         run: |

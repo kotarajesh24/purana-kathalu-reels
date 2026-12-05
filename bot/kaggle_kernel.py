@@ -3,9 +3,10 @@
 import json, os, subprocess, sys, time, urllib.request
 
 JOBS = __JOBS__
+EPISODE = "__EPISODE__"
 BUDGET_MIN = __BUDGET__
 t0 = time.time()
-report = {"jobs": len(JOBS), "done": [], "errors": []}
+report = {"episode": EPISODE, "jobs": len(JOBS), "done": [], "errors": []}
 OUT = "/kaggle/working"
 
 

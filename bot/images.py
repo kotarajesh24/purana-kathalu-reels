@@ -119,20 +119,44 @@ def procedural(seed, palette=None):
     return img
 
 
+_last_pollinations = [0.0]
+ERRORS = []  # short, secret-free reasons, surfaced in the render meta for debugging
+
+
+def _note(name, e):
+    msg = str(e)
+    for k in ("CF_API_TOKEN", "POLLINATIONS_TOKEN"):
+        if os.environ.get(k):
+            msg = msg.replace(os.environ[k], "***")
+    ERRORS.append(f"{name}: {msg[:160]}")
+    print(f"  {name} failed: {msg[:300]}")
+
+
 def get_image(prompt, out_path, seed=0, allow_online=True):
     """Save a 1080x1920 JPEG to out_path. Returns the source used."""
     full = f"{prompt}. {STYLE}"
     if allow_online:
-        for name, fn in (("cloudflare", _cloudflare), ("pollinations", _pollinations)):
-            for attempt in range(2):
-                try:
-                    im = fn(full, seed)
-                    if im is None:
-                        break
-                    _cover(im).save(out_path, quality=93)
-                    return name
-                except Exception as e:
-                    print(f"  {name} attempt {attempt + 1} failed: {e}")
-                    time.sleep(4)
+        try:
+            im = _cloudflare(full, seed)
+            if im is not None:
+                _cover(im).save(out_path, quality=93)
+                return "cloudflare"
+        except Exception as e:
+            body = getattr(getattr(e, "response", None), "text", "")
+            _note("cloudflare", f"{e} {body[:200]}")
+        for attempt in range(4):
+            # anonymous Pollinations allows roughly one image every ~15 s
+            wait = 18 - (time.time() - _last_pollinations[0])
+            if wait > 0:
+                time.sleep(wait)
+            try:
+                im = _pollinations(full, seed + attempt)
+                _last_pollinations[0] = time.time()
+                _cover(im).save(out_path, quality=93)
+                return "pollinations"
+            except Exception as e:
+                _last_pollinations[0] = time.time()
+                _note("pollinations", e)
+                time.sleep(10 * (attempt + 1))
     procedural(seed).save(out_path, quality=93)
     return "procedural"

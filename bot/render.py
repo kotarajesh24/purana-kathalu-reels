@@ -196,13 +196,16 @@ def prepare_assets(ep, cfg, work, offline):
         key = str(i)
         a = assets.get(key, {})
         img = work / f"img{i}.jpg"
-        if not img.exists():
+        retry_art = a.get("image_src") == "procedural" and not offline  # try real AI art again
+        if retry_art:
+            (work / f"clip{i}.mp4").unlink(missing_ok=True)
+        if not img.exists() or retry_art or not s.get("image"):
             if s.get("image"):
                 seed = int(s.get("seed", zlib.crc32(eid.encode()) % 10000 + i))
                 a["image_src"] = images.get_image(s["image"], img, seed=seed, allow_online=not offline)
             else:
                 # outro: reuse the first scene's art so the ending matches the hook
-                shutil.copy(work / "img0.jpg", img)
+                shutil.copy(work / "img0.jpg", img)  # refreshed each run below
                 a["image_src"] = "reuse"
         audio = Path(a["audio"]) if a.get("audio") else None
         if not (audio and (work / audio.name).exists() and a.get("voice_ok")):
@@ -255,7 +258,8 @@ def render(ep_path, offline=False, out_dir=None, stage="all", require_voice=Fals
          "-movflags", "+faststart", str(final)])
     meta = {"id": eid, "duration": round(total, 2), "voice_ok": voice_ok,
             "images": [assets[str(i)].get("image_src") for i in range(len(segs))],
-            "ai_clips": sum((work / f"clip{i}.mp4").exists() for i in range(len(segs)))}
+            "ai_clips": sum((work / f"clip{i}.mp4").exists() for i in range(len(segs))),
+            "image_errors": sorted(set(images.ERRORS))[:6]}
     (out_dir / f"{eid}.meta.json").write_text(json.dumps(meta, indent=2))
     print(f"done: {final} {meta}")
     return final

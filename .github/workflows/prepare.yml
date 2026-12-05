@@ -53,12 +53,18 @@ jobs:
           for EP in $EPS; do
             ID=$(basename "$EP" .json)
             TAG="work-$ID"
-            if [ "${{ inputs.redo }}" != "true" ] && gh release view "$TAG" --json assets -q '.assets[].name' 2>/dev/null | grep -q work.tar.gz; then
-              echo "$ID already prepared"; continue
+            W=out/work_$ID
+            mkdir -p $W
+            if [ "${{ inputs.redo }}" != "true" ] && gh release download "$TAG" -p "$ID.meta.json" -D out --clobber 2>/dev/null; then
+              # done unless some art fell back to placeholders, or AI video is now possible but missing
+              if ! grep -q procedural out/$ID.meta.json && { [ -z "$KAGGLE_USERNAME" ] || ! grep -q '"ai_clips": 0' out/$ID.meta.json; }; then
+                echo "$ID already prepared"; continue
+              fi
+              echo "$ID needs another pass; reusing its existing files"
+              gh release download "$TAG" -p work.tar.gz -D out --clobber && tar xzf out/work.tar.gz -C $W
             fi
             echo "::group::Assets $ID"
             python -m bot.render "$EP" --stage assets
-            W=out/work_$ID
             gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --prerelease --title "Work files $ID" --notes "Images, voice, AI clips and a preview for episode $ID"
             gh release upload "$TAG" $W/img*.jpg --clobber
             echo "::endgroup::"

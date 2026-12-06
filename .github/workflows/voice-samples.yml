@@ -1,0 +1,28 @@
+name: Voice samples (compare Telugu voices)
+
+on:
+  push:
+    branches: [main]
+    paths: ["bot/voice_samples.py", "bot/tts.py"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  samples:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+          pip install -q edge-tts piper-tts
+      - run: python -m bot.voice_samples episodes/2026-12-07.json out/voices
+      - run: |
+          gh release view voice-samples >/dev/null 2>&1 || gh release create voice-samples --prerelease --title "Voice samples" --notes "Same Telugu lines in each candidate voice"
+          gh release upload voice-samples out/voices/* --clobber

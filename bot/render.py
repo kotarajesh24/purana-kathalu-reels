@@ -165,7 +165,7 @@ def render_scene(i, seg, cfg, work, dur, audio, zoom_in):
     for k, (_, a, b) in enumerate(pngs):
         filt.append(f"[{last}][{k + 2}:v]overlay=0:0:enable='gte(t,{a:.3f})*lt(t,{b:.3f})'[s{k + 1}]")
         last = f"s{k + 1}"
-    filt.append(f"[{last}]fade=t=in:st=0:d=0.25,fade=t=out:st={dur - 0.25:.3f}:d=0.25,format=yuv420p[v]")
+    filt.append(f"[{last}]format=yuv420p[v]")
     filt.append(f"[{a_idx}:a]aresample=48000,aformat=channel_layouts=stereo,apad,atrim=0:{dur:.3f}[a]")
     out = work / f"scene{i:02d}.mp4"
     cmd += ["-filter_complex", ";".join(filt), "-map", "[v]", "-map", "[a]", "-t", f"{dur:.3f}",
@@ -173,6 +173,30 @@ def render_scene(i, seg, cfg, work, dur, audio, zoom_in):
             "-c:a", "aac", "-b:a", "192k", "-ar", "48000", str(out)]
     run(cmd)
     return out
+
+
+XF = 0.35  # crossfade seconds between scenes
+
+
+def crossfade_join(files, durs, out):
+    """Dissolve between scenes (video xfade + audio acrossfade), fade in/out at the ends,
+    and a light cinematic grade."""
+    cmd = ["ffmpeg", "-y", "-loglevel", "error"]
+    for f in files:
+        cmd += ["-i", str(f)]
+    fl, v, a, t = [], "0:v", "0:a", durs[0]
+    for k in range(1, len(files)):
+        off = t - XF
+        fl.append(f"[{v}][{k}:v]xfade=transition=fade:duration={XF}:offset={off:.3f}[v{k}]")
+        fl.append(f"[{a}][{k}:a]acrossfade=d={XF}:c1=tri:c2=tri[a{k}]")
+        v, a = f"v{k}", f"a{k}"
+        t = off + durs[k]
+    fl.append(f"[{v}]eq=contrast=1.05:saturation=1.10:gamma=0.98,vignette=angle=PI/6,"
+              f"fade=t=in:st=0:d=0.3,fade=t=out:st={t - 0.4:.3f}:d=0.4,format=yuv420p[vout]")
+    cmd += ["-filter_complex", ";".join(fl), "-map", "[vout]", "-map", f"[{a}]",
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-r", str(FPS),
+            "-c:a", "aac", "-b:a", "192k", "-ar", "48000", str(out)]
+    run(cmd)
 
 
 def segments(ep, cfg):
@@ -241,16 +265,17 @@ def render(ep_path, offline=False, out_dir=None, stage="all", require_voice=Fals
     if require_voice and not voice_ok:
         raise SystemExit("Voiceover failed for at least one segment; refusing to make a silent reel.")
 
+    last = len(segs) - 1
+    if (work / "clip0.mp4").exists() and not (work / f"clip{last}.mp4").exists():
+        shutil.copy(work / "clip0.mp4", work / f"clip{last}.mp4")  # outro echoes the opening shot
     files = []
     for i, s in enumerate(segs):
         a = assets[str(i)]
         dur = a["seconds"] + 0.45
         files.append(render_scene(i, s, cfg, work, dur, work / a["audio"], zoom_in=(i % 2 == 0)))
 
-    lst = work / "list.txt"
-    lst.write_text("".join(f"file '{f.name}'\n" for f in files))
     joined = work / "joined.mp4"
-    run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(lst), "-c", "copy", str(joined)])
+    crossfade_join(files, [assets[str(i)]["seconds"] + 0.45 for i in range(len(segs))], joined)
     total = tts.duration(joined)
     bgm = music.tanpura(total, work / "music.wav", seed=zlib.crc32(eid.encode()) % 100)
     final = out_dir / f"{eid}.mp4"
@@ -261,6 +286,7 @@ def render(ep_path, offline=False, out_dir=None, stage="all", require_voice=Fals
     meta = {"id": eid, "duration": round(total, 2), "voice_ok": voice_ok,
             "images": [assets[str(i)].get("image_src") for i in range(len(segs))],
             "ai_clips": sum((work / f"clip{i}.mp4").exists() for i in range(len(segs))),
+            "veo_clips": len(json.loads((work / "veo.json").read_text()).get("clips", {})) if (work / "veo.json").exists() else 0,
             "image_errors": sorted({e for i in range(len(segs)) for e in assets[str(i)].get("image_errors", [])})[:6]}
     ks = work / "kaggle_status.json"
     if ks.exists():

@@ -7,5 +7,11 @@
   "ai_disclosure": "🎨 AI సహాయంతో రూపొందించబడిన వీడియో",
   "graph_api_version": "v25.0",
   "post_time_ist": "19:00",
-  "keep_releases_days": 10
+  "keep_releases_days": 10,
+  "veo": {
+    "model": "veo-3.1-lite-generate-preview",
+    "resolution": "1080p",
+    "max_seconds_per_reel": 64,
+    "usd_per_second": 0.05
+  }
 }

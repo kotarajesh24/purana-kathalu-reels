@@ -46,12 +46,16 @@ Rotate sources: Ramayana, Mahabharata, Bhagavatam, Shiva and Devi Puranas, Telug
 Rules:
 - **Hook first.** Segment 1 is a surprising fact or question in one or two short sentences
   (e.g. "ఒక ఏనుగు వెయ్యి సంవత్సరాలు మొసలితో పోరాడింది..."). Never start with "ఒకప్పుడు".
-- 7-9 segments; each `say` about 60-100 characters (4-6 seconds), so the visuals change often.
-  Whole narration about 40-55 seconds.
+- 6-8 segments; each `say` about 60-95 characters (about 5-7 seconds), never more than 7.5 seconds,
+  because each scene becomes one Veo clip of at most 8 seconds. Whole narration 40-55 seconds
+  (Veo is capped at 64 clip-seconds per reel to control cost).
 - Simple spoken Telugu, correct spelling, no English words in `say`. End with a one-line
   message or moral. The call to follow is added automatically, so don't write one.
 - Stay faithful to the scriptures; if versions differ, use the best-known Telugu telling.
   Be reverent. No politics, no caste content, no claims that put down other faiths or sects.
+- Always fill `motion` for every segment: one concrete movement for Veo (e.g. "Garuda swoops down
+  toward the lake, wings spread, chakra spinning"). Veo animates the scene image, so describe how
+  it moves, not a new scene.
 - Image prompts: one clear subject and action per scene (image-to-video works best with simple,
   centred compositions). Describe the scene concretely (characters, setting, light, mood). The renderer
   adds the art style. No text in images, no real or living people, no film stills or characters.

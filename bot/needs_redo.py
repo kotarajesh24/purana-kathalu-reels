@@ -21,6 +21,4 @@ if meta.get("manual_clips", 0) != manual:
     reasons.append("new hand-made clips")
 if os.environ.get("GEMINI_API_KEY") and "veo_clips" not in meta:
     reasons.append("Veo now available")
-if os.environ.get("KAGGLE_USERNAME") and not os.environ.get("GEMINI_API_KEY") and meta.get("ai_clips", 0) == 0:
-    reasons.append("no AI clips yet")
 print("redo: " + ", ".join(reasons) if reasons else "ok")

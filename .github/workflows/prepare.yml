@@ -1,5 +1,4 @@
-name: Prepare episodes (images, voice, AI video, preview)
-# Status checks: a push touching this file re-runs prepare; queued Kaggle jobs are only polled, not resubmitted.
+name: Prepare episodes (images, voice, Flow kit, preview)
 
 on:
   push:
@@ -32,8 +31,6 @@ jobs:
       CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
       CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
       POLLINATIONS_TOKEN: ${{ secrets.POLLINATIONS_TOKEN }}
-      KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
-      KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -45,21 +42,14 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg libraqm0 >/dev/null
-          pip install -q -r requirements.txt kaggle six
+          pip install -q -r requirements.txt
 
       - name: Diagnostics (no secret values, only whether they are set)
         run: |
           mkdir -p out
           python - <<'PY'
-          import json, os, subprocess
-          k = os.environ.get("KAGGLE_KEY", "")
-          d = {s: bool(os.environ.get(s)) for s in ["CF_ACCOUNT_ID", "CF_API_TOKEN", "KAGGLE_USERNAME", "KAGGLE_KEY"]}
-          d["kaggle_key_type"] = "none" if not k else ("KGAT access token" if k.startswith("KGAT_") else f"legacy ({len(k)} chars)")
-          if k.startswith("KGAT_"):
-              os.environ["KAGGLE_API_TOKEN"] = k
-          if d["KAGGLE_USERNAME"] and k:
-              r = subprocess.run(["kaggle", "kernels", "list", "--mine", "--page-size", "1"], capture_output=True, text=True)
-              d["kaggle_cli"] = (r.stdout + r.stderr)[-500:].replace(k, "***")
+          import json, os
+          d = {s: bool(os.environ.get(s)) for s in ["CF_ACCOUNT_ID", "CF_API_TOKEN", "GEMINI_API_KEY"]}
           json.dump(d, open("out/diagnostics.json", "w"), indent=2)
           print(json.dumps(d, indent=2))
           PY
@@ -69,19 +59,6 @@ jobs:
           EPS="${{ inputs.episode }}"
           [ -z "$EPS" ] && EPS=$(python -m bot.pick upcoming 3)
           [ -z "$EPS" ] && { echo "::notice::No unposted episodes"; exit 0; }
-          # First, rescue finished Kaggle clips for any episode before a new job overwrites them
-          for EP in $EPS; do
-            ID=$(basename "$EP" .json); W=out/work_$ID; TAG="work-$ID"; mkdir -p $W
-            if gh release download "$TAG" -p work.tar.gz -D out --clobber 2>/dev/null; then tar xzf out/work.tar.gz -C $W; fi
-            ls $W/img*.jpg >/dev/null 2>&1 || continue
-            python -m bot.animate "$EP" "$W" --collect-only --image-base-url "https://github.com/${{ github.repository }}/releases/download/$TAG" || true
-            if ls $W/clip*.mp4 >/dev/null 2>&1; then
-              echo "Rescued clips for $ID"
-              python -m bot.render "$EP" && cp out/$ID.mp4 out/preview-$ID.mp4
-              (cd $W && tar czf ../work.tar.gz img*.jpg voice* clip*.mp4 assets.json $(ls veo.json 2>/dev/null))
-              gh release upload "$TAG" out/work.tar.gz out/preview-$ID.mp4 out/$ID.meta.json --clobber
-            fi
-          done
           for EP in $EPS; do
             ID=$(basename "$EP" .json)
             TAG="work-$ID"
@@ -108,8 +85,6 @@ jobs:
             if [ -n "$GEMINI_API_KEY" ]; then
               python -m bot.veo "$EP" "$W" || echo "::warning::Veo failed for $ID"
             fi
-            # Kaggle fills any scene Veo didn't (or everything when there's no Gemini key)
-            python -m bot.animate "$EP" "$W" --image-base-url "https://github.com/${{ github.repository }}/releases/download/$TAG" || echo "::warning::AI animation failed for $ID; stills will be used"
             echo "::endgroup::"
             echo "::group::Preview $ID"
             python -m bot.render "$EP"

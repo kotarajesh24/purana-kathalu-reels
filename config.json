@@ -15,5 +15,6 @@
     "usd_per_second": 0.05
   },
   "piper_length_scale": 1.15,
-  "image_source": "manual"
+  "image_source": "manual",
+  "audio_source": "flow"
 }

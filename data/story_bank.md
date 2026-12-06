@@ -7,7 +7,7 @@ that works as a 3-second hook and a clear scripture source. Mark a story [used Y
 | Story | Source | Hook |
 | --- | --- | --- |
 | Ruru and Pramadvara | Mahabharata, Adi Parva | A young sage gives half of his own lifespan to bring his dead bride back |
-| Mandavya Rishi curses Yama | Mahabharata, Adi Parva | A sage punished for a sin he did as a child curses the god of death, who is reborn as Vidura |
+| Mandavya Rishi curses Yama [kit ready 2026-12-09] | Mahabharata, Adi Parva | A sage punished for a sin he did as a child curses the god of death, who is reborn as Vidura |
 | Kacha and Devayani | Mahabharata, Adi Parva | The demons' guru revives his student even after he is burned and drunk in wine |
 | Ashtavakra | Mahabharata, Vana Parva | A boy born bent in eight places defeats the king's undefeated scholar in debate |
 | Yavakrita and the sand dam | Mahabharata, Vana Parva | A youth tries to gain the Vedas by penance alone; Indra teaches him with a dam of sand |

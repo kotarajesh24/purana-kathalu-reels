@@ -134,8 +134,12 @@ def render_scene(i, seg, cfg, work, dur, audio, zoom_in):
     static_frame(cfg, seg.get("_title"), seg.get("_part")).save(static)
     parts = chunks(seg["show"])
     weights = [max(4, len(p)) for p in parts]
-    speech = max(0.5, dur - 0.45)
-    t, cmd_in, filt = 0.15, [], []
+    s0, s1 = seg.get("speech_start"), seg.get("speech_end")
+    if s0 is not None and s1 is not None and 0 <= s0 < s1 <= dur:
+        speech, t0 = s1 - s0, s0          # captions follow the line as Flow speaks it
+    else:
+        speech, t0 = max(0.5, dur - 0.45), 0.15
+    t, cmd_in, filt = t0, [], []
     pngs = []
     for k, (p, wgt) in enumerate(zip(parts, weights)):
         span = speech * wgt / sum(weights)
@@ -225,7 +229,8 @@ def segments(ep, cfg):
     segs = [dict(s) for s in ep["segments"]]
     segs[0]["_title"] = ep.get("title")
     segs[0]["_part"] = ep.get("subtitle")
-    segs.append({"say": cfg["cta_te"], "image": None, "seed": 999})
+    if cfg.get("audio_source", "tts") != "flow":
+        segs.append({"say": cfg["cta_te"], "image": None, "seed": 999})
     for s in segs:
         s.setdefault("show", s["say"])
     return segs
@@ -262,6 +267,19 @@ def prepare_assets(ep, cfg, work, offline):
                 # outro: reuse the first scene's art so the ending matches the hook
                 shutil.copy(work / "img0.jpg", img)  # refreshed each run below
                 a["image_src"] = "reuse"
+        flow_clip = manual_clip(eid, i) if cfg.get("audio_source", "tts") == "flow" else None
+        if flow_clip:
+            wav = work / f"voice{i}.wav"
+            subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(flow_clip), "-vn", "-ac", "2",
+                            "-ar", "48000", str(wav)], check=False)
+            if wav.exists() and wav.stat().st_size > 1000:
+                a.update(audio=wav.name, seconds=max(0.5, tts.duration(flow_clip) - 0.45),
+                         voice_ok=True, voice="flow")
+                assets[str(i)] = a
+                print(f"segment {i + 1}/{len(segs)}: Flow clip audio used")
+                mf.write_text(json.dumps(assets, indent=2))
+                continue
+            print(f"  segment {i + 1}: clip has no audio track; using the narration voice instead")
         audio = Path(a["audio"]) if a.get("audio") else None
         if not (audio and (work / audio.name).exists() and a.get("voice_ok") and a.get("voice") == voice):
             text = EMOJI.sub("", s["say"])
@@ -274,7 +292,7 @@ def prepare_assets(ep, cfg, work, offline):
                                                          length_scale=cfg.get("piper_length_scale", 1.0))
             a["audio"] = Path(f).name
             a["voice"] = voice
-        assets[key] = a
+        assets[str(i)] = a
         print(f"segment {i + 1}/{len(segs)}: image={a.get('image_src')} voice_ok={a['voice_ok']}")
         mf.write_text(json.dumps(assets, indent=2))
     return segs, assets
@@ -316,7 +334,7 @@ def render(ep_path, offline=False, out_dir=None, stage="all", require_voice=Fals
     bgm = music.tanpura(total, work / "music.wav", seed=zlib.crc32(eid.encode()) % 100)
     final = out_dir / f"{eid}.mp4"
     run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(joined), "-i", str(bgm), "-filter_complex",
-         "[0:a]loudnorm=I=-15:TP=-1.5:LRA=11[v];[1:a]volume=0.20[m];[v][m]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95[a]",
+         f"[0:a]loudnorm=I=-15:TP=-1.5:LRA=11[v];[1:a]volume={0.10 if cfg.get('audio_source') == 'flow' else 0.20}[m];[v][m]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95[a]",
          "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
          "-movflags", "+faststart", str(final)])
     meta = {"id": eid, "duration": round(total, 2), "voice_ok": voice_ok,

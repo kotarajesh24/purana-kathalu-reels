@@ -55,7 +55,7 @@ def _main(ep_path, work, base_url, timeout_min, budget_min, queue_limit_min):
     if not jobs:
         print("nothing to animate")
         return 0
-    slug = f"{user}/purana-reels-animate"
+    slug = f"{user}/purana-reels-video"  # fresh slug after phone verification
     current = kaggle("kernels", "status", slug, check=False).lower()
     print(f"existing kernel: {current.strip()[:200]}")
     if any(w in current for w in ("queued", "running")):
@@ -73,7 +73,7 @@ def _main(ep_path, work, base_url, timeout_min, budget_min, queue_limit_min):
     with tempfile.TemporaryDirectory() as d:
         Path(d, "kernel.py").write_text(src)
         Path(d, "kernel-metadata.json").write_text(json.dumps({
-            "id": slug, "title": "purana-reels-animate", "code_file": "kernel.py",
+            "id": slug, "title": "purana-reels-video", "code_file": "kernel.py",
             "language": "python", "kernel_type": "script", "is_private": True,
             "enable_gpu": True, "enable_internet": True,
             "dataset_sources": [], "competition_sources": [], "kernel_sources": [],

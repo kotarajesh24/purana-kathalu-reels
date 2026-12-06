@@ -55,8 +55,9 @@ def _main(ep_path, work, base_url, timeout_min, budget_min, queue_limit_min):
     if not jobs:
         print("nothing to animate")
         return 0
-    slug = f"{user}/purana-reels-video"
-    legacy = f"{user}/purana-reels-animate"
+    # the original notebook is the one Kaggle actually runs; the second one stayed a draft
+    slug = f"{user}/purana-reels-animate"
+    legacy = f"{user}/purana-reels-video"
     # Kaggle's CLI status can be stale, so trust finished output instead: a report.json
     # with "total_min" for this episode means the job is done.
     for sl in (slug, legacy):
@@ -72,7 +73,7 @@ def _main(ep_path, work, base_url, timeout_min, budget_min, queue_limit_min):
     with tempfile.TemporaryDirectory() as d:
         Path(d, "kernel.py").write_text(src)
         Path(d, "kernel-metadata.json").write_text(json.dumps({
-            "id": slug, "title": "purana-reels-video", "code_file": "kernel.py",
+            "id": slug, "title": "purana-reels-animate", "code_file": "kernel.py",
             "language": "python", "kernel_type": "script", "is_private": True,
             "enable_gpu": True, "enable_internet": True,
             "dataset_sources": [], "competition_sources": [], "kernel_sources": [],

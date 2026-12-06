@@ -29,15 +29,15 @@ def status(work, **kw):
     Path(work, "kaggle_status.json").write_text(json.dumps(kw, indent=2)[:4000])
 
 
-def main(ep_path, work, base_url, timeout_min=75, budget_min=60, queue_limit_min=25):
+def main(ep_path, work, base_url, timeout_min=75, budget_min=60, queue_limit_min=25, collect_only=False):
     try:
-        return _main(ep_path, work, base_url, timeout_min, budget_min, queue_limit_min)
+        return _main(ep_path, work, base_url, timeout_min, budget_min, queue_limit_min, collect_only)
     except Exception as e:
         status(work, stage="exception", error=str(e)[:1500])
         raise
 
 
-def _main(ep_path, work, base_url, timeout_min, budget_min, queue_limit_min):
+def _main(ep_path, work, base_url, timeout_min, budget_min, queue_limit_min, collect_only=False):
     user, key = os.environ.get("KAGGLE_USERNAME"), os.environ.get("KAGGLE_KEY", "")
     if not (user and key):
         print("Kaggle not configured; skipping AI animation (stills will be used)")
@@ -67,6 +67,8 @@ def _main(ep_path, work, base_url, timeout_min, budget_min, queue_limit_min):
         status(work, stage="collected", clips=sum(1 for _ in work.glob("clip*.mp4")))
         print("All clips collected from a finished Kaggle job")
         return 1
+    if collect_only:
+        return 0
     src = (HERE / "kaggle_kernel.py").read_text()
     src = (src.replace("__JOBS__", json.dumps(jobs)).replace("__BUDGET__", str(budget_min))
               .replace("__EPISODE__", ep["id"]))
@@ -133,5 +135,6 @@ if __name__ == "__main__":
     ap.add_argument("episode")
     ap.add_argument("work")
     ap.add_argument("--image-base-url", required=True)
+    ap.add_argument("--collect-only", action="store_true", help="only pick up finished clips, never start a job")
     a = ap.parse_args()
-    main(a.episode, a.work, a.image_base_url)
+    main(a.episode, a.work, a.image_base_url, collect_only=a.collect_only)

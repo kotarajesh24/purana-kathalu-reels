@@ -68,6 +68,19 @@ jobs:
           EPS="${{ inputs.episode }}"
           [ -z "$EPS" ] && EPS=$(python -m bot.pick upcoming 3)
           [ -z "$EPS" ] && { echo "::notice::No unposted episodes"; exit 0; }
+          # First, rescue finished Kaggle clips for any episode before a new job overwrites them
+          for EP in $EPS; do
+            ID=$(basename "$EP" .json); W=out/work_$ID; TAG="work-$ID"; mkdir -p $W
+            if gh release download "$TAG" -p work.tar.gz -D out --clobber 2>/dev/null; then tar xzf out/work.tar.gz -C $W; fi
+            ls $W/img*.jpg >/dev/null 2>&1 || continue
+            python -m bot.animate "$EP" "$W" --collect-only --image-base-url "https://github.com/${{ github.repository }}/releases/download/$TAG" || true
+            if ls $W/clip*.mp4 >/dev/null 2>&1; then
+              echo "Rescued clips for $ID"
+              python -m bot.render "$EP" && cp out/$ID.mp4 out/preview-$ID.mp4
+              (cd $W && tar czf ../work.tar.gz img*.jpg voice* clip*.mp4 assets.json)
+              gh release upload "$TAG" out/work.tar.gz out/preview-$ID.mp4 out/$ID.meta.json --clobber
+            fi
+          done
           for EP in $EPS; do
             ID=$(basename "$EP" .json)
             TAG="work-$ID"

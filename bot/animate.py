@@ -55,18 +55,17 @@ def _main(ep_path, work, base_url, timeout_min, budget_min, queue_limit_min):
     if not jobs:
         print("nothing to animate")
         return 0
-    slug = f"{user}/purana-reels-video"  # fresh slug after phone verification
-    current = kaggle("kernels", "status", slug, check=False).lower()
-    print(f"existing kernel: {current.strip()[:200]}")
-    if any(w in current for w in ("queued", "running")):
-        # an earlier job is still waiting or working: don't stack another; collect it next run
-        status(work, stage="busy", kaggle_status=current.strip()[:300])
-        print("Kaggle job still in progress; using stills now, clips will be collected next run")
-        return 0
-    if "complete" in current and collect(slug, work, ep["id"]):
-        jobs = [j for j in jobs if not (work / f"clip{j['i']}.mp4").exists()]
-        if not jobs:
-            return 1
+    slug = f"{user}/purana-reels-video"
+    legacy = f"{user}/purana-reels-animate"
+    # Kaggle's CLI status can be stale, so trust finished output instead: a report.json
+    # with "total_min" for this episode means the job is done.
+    for sl in (slug, legacy):
+        if collect(sl, work, ep["id"]):
+            jobs = [j for j in jobs if not (work / f"clip{j['i']}.mp4").exists()]
+    if not jobs:
+        status(work, stage="collected", clips=sum(1 for _ in work.glob("clip*.mp4")))
+        print("All clips collected from a finished Kaggle job")
+        return 1
     src = (HERE / "kaggle_kernel.py").read_text()
     src = (src.replace("__JOBS__", json.dumps(jobs)).replace("__BUDGET__", str(budget_min))
               .replace("__EPISODE__", ep["id"]))
@@ -82,22 +81,18 @@ def _main(ep_path, work, base_url, timeout_min, budget_min, queue_limit_min):
         print(pushed)
         status(work, stage="pushed", push_output=pushed[-800:])
     start = time.time()
-    status_line = ""
+    n = 0
     while time.time() - start < timeout_min * 60:
-        time.sleep(60)
-        status_line = kaggle("kernels", "status", slug, check=False).lower().strip()
+        time.sleep(120)
         mins = int((time.time() - start) / 60)
-        print(f"  [{mins} min] {status_line}")
-        if any(w in status_line for w in ("complete", "error", "cancel")):
+        line = kaggle("kernels", "status", slug, check=False).strip()
+        n = collect(slug, work, ep["id"])
+        print(f"  [{mins} min] cli says: {line[-80:]} | clips collected: {n}")
+        if n or "error" in line.lower():
             break
-        if "queued" in status_line and mins >= queue_limit_min:
-            status(work, stage="queued", kaggle_status=status_line,
-                   hint="Kaggle has not started the job; check phone verification and the kernel page")
-            print("Still queued; leaving it for the next run")
-            return 0
-    n = collect(slug, work, ep["id"])
-    status(work, stage="finished", kaggle_status=status_line, clips=n, jobs=len(jobs),
-           report=LAST_REPORT.get("report"), log_tail=LAST_REPORT.get("log", "") if not n else "")
+    status(work, stage="finished" if n else "timeout", clips=n, jobs=len(jobs),
+           report=LAST_REPORT.get("report"), log_tail=LAST_REPORT.get("log", "") if not n else "",
+           hint="" if n else "Job not finished in time; next run will collect it if it completes")
     print(f"AI clips received: {n}/{len(jobs)}")
     return n
 
@@ -117,8 +112,12 @@ def collect(slug, work, episode_id):
     LAST_REPORT["report"] = report
     for f in out.glob("*.log"):
         LAST_REPORT["log"] = f.read_text(errors="ignore")[-1500:]
-    if not report or report.get("episode") != episode_id:
-        print("kernel output belongs to another episode; ignoring")
+    if not report or "total_min" not in report:
+        return 0  # nothing finished yet
+    # the very first job (before episodes were tagged) rendered 2026-12-07
+    ep_of_report = report.get("episode", "2026-12-07")
+    if ep_of_report != episode_id:
+        print(f"{slug}: finished output is for {ep_of_report}, not {episode_id}")
         return 0
     n = 0
     for f in out.glob("clip*.mp4"):

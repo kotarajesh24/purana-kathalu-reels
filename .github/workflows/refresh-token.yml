@@ -1,8 +1,9 @@
 name: Refresh Instagram token
 
 on:
-  schedule:
-    - cron: "41 3 * * 1"   # Mondays 09:11 IST; token lasts 60 days, so weekly is plenty
+  # PAUSED - remove the # on the next 2 lines to resume
+  # schedule:
+  #   - cron: "41 3 * * 1"   # Mondays 09:11 IST; token lasts 60 days, so weekly is plenty
   workflow_dispatch:
 
 jobs:

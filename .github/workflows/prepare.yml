@@ -5,7 +5,7 @@ on:
     branches: [main]
     paths: ["episodes/**", "bot/**", "config.json", "manual_clips/**", ".github/workflows/prepare.yml"]
   schedule:
-    - cron: "11 8 * * *"   # 13:41 IST safety net, in case a push didn't trigger
+    - cron: "11 * * * *"   # hourly: picks up Flow clips attached to release pages (attaching files sends no event)
   release:
     types: [edited]   # clips attached to a work-<date> release page
   workflow_dispatch:

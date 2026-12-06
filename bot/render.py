@@ -251,7 +251,8 @@ def prepare_assets(ep, cfg, work, offline):
             if s.get("image"):
                 seed = int(s.get("seed", zlib.crc32(eid.encode()) % 10000 + i))
                 images.ERRORS.clear()
-                a["image_src"] = images.get_image(s["image"], img, seed=seed, allow_online=not offline)
+                a["image_src"] = images.get_image(s["image"], img, seed=seed,
+                                                     allow_online=not offline and cfg.get("image_source", "auto") != "manual")
                 a["image_errors"] = sorted(set(images.ERRORS))[:3]
                 a["image_key"] = key
             else:

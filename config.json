@@ -14,5 +14,6 @@
     "max_seconds_per_reel": 64,
     "usd_per_second": 0.05
   },
-  "piper_length_scale": 1.15
+  "piper_length_scale": 1.15,
+  "image_source": "manual"
 }

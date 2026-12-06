@@ -46,13 +46,9 @@ Rotate sources: Ramayana, Mahabharata, Bhagavatam, Shiva and Devi Puranas, Telug
 Rules:
 - **Hook first.** Segment 1 is a surprising fact or question in one or two short sentences
   (e.g. "ఒక ఏనుగు వెయ్యి సంవత్సరాలు మొసలితో పోరాడింది..."). Never start with "ఒకప్పుడు".
-- 6-8 segments; each `say` about 60-95 characters (about 5-7 seconds), never more than 7.5 seconds,
-  because each scene becomes one Veo clip of at most 8 seconds. Whole narration 40-55 seconds
-  (Veo is capped at 64 clip-seconds per reel to control cost).
-- Simple spoken Telugu, correct spelling, no English words in `say`. End with a one-line
-  message or moral. The call to follow is added automatically, so don't write one.
-- Stay faithful to the scriptures; if versions differ, use the best-known Telugu telling.
-  Be reverent. No politics, no caste content, no claims that put down other faiths or sects.
+- Exactly 5 segments (Google Flow's free tier makes 5 Veo clips a day, one per scene); each `say`
+  about 70-100 characters (6-7.5 seconds), never more than 7.5 seconds, because each scene becomes
+  one 8-second clip. Whole narration about 32-38 seconds; the follow call is added automatically.
 - Always fill `motion` for every segment: one concrete movement for Veo (e.g. "Garuda swoops down
   toward the lake, wings spread, chakra spinning"). Veo animates the scene image, so describe how
   it moves, not a new scene.
@@ -73,7 +69,8 @@ Rules:
 
 ## 6. After pushing
 Pushing an episode starts the **Prepare** workflow (images, voice, Kaggle AI video, preview).
-Its preview lands on the release page `work-<date>`. Check yesterday's `work-*.meta.json`
+Its preview and a **Google Flow kit** (scene images + prompts) land on the release page `work-<date>`;
+Rajesh makes the 5 Flow clips by hand and uploads them to `manual_clips/`, which rebuilds the reel. Check yesterday's `work-*.meta.json`
 if it's there: `voice_ok` false or `ai_clips` 0 means something needs attention; say so in the report.
 
 ## 7. Report

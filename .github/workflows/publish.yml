@@ -58,7 +58,8 @@ jobs:
         if: steps.pick.outputs.ep != ''
         run: |
           ID=${{ steps.pick.outputs.id }}
-          mkdir -p out/work_$ID
+          mkdir -p out/work_$ID manual_clips
+          gh release download "work-$ID" -p "$ID-scene*" -D manual_clips --clobber 2>/dev/null || true
           if gh release download "work-$ID" -p work.tar.gz -D out --clobber 2>/dev/null; then
             tar xzf out/work.tar.gz -C out/work_$ID && echo "Using prepared files: $(ls out/work_$ID | tr '\n' ' ')"
           else

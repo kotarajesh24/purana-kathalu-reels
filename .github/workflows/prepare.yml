@@ -6,6 +6,8 @@ on:
     paths: ["episodes/**", "bot/**", "config.json", "manual_clips/**", ".github/workflows/prepare.yml"]
   schedule:
     - cron: "11 8 * * *"   # 13:41 IST safety net, in case a push didn't trigger
+  release:
+    types: [edited]   # clips attached to a work-<date> release page
   workflow_dispatch:
     inputs:
       episode:
@@ -57,13 +59,17 @@ jobs:
       - name: Prepare
         run: |
           EPS="${{ inputs.episode }}"
+          TAGNAME="${{ github.event.release.tag_name }}"
+          case "$TAGNAME" in work-*) EPS="episodes/${TAGNAME#work-}.json";; esac
           [ -z "$EPS" ] && EPS=$(python -m bot.pick upcoming 3)
           [ -z "$EPS" ] && { echo "::notice::No unposted episodes"; exit 0; }
           for EP in $EPS; do
             ID=$(basename "$EP" .json)
             TAG="work-$ID"
             W=out/work_$ID
-            mkdir -p $W
+            mkdir -p $W manual_clips
+            # Flow clips may be attached to the release page (no 25 MB limit there)
+            gh release download "$TAG" -p "$ID-scene*" -D manual_clips --clobber 2>/dev/null && echo "Found Flow clips on the release: $(ls manual_clips | grep "$ID-scene" | tr '\n' ' ')" || true
             if [ "${{ inputs.redo }}" != "true" ] && gh release download "$TAG" -p "$ID.meta.json" -D out --clobber 2>/dev/null; then
               VERDICT=$(python -m bot.needs_redo "$EP" out/$ID.meta.json)
               if [ "$VERDICT" = "ok" ]; then

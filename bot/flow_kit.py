@@ -12,8 +12,9 @@ base = f"https://github.com/{repo}/releases/download/work-{eid}"
 print(f"## {ep.get('title_en', eid)} ({eid}): Google Flow kit\n")
 print(f"Preview: [{f'preview-{eid}.mp4'}]({base}/preview-{eid}.mp4)\n")
 print("In **Google Flow**: New project → **Frames to Video** → model **Veo 3.1 Lite**, **9:16**, **8s**. "
-      "Upload the scene image, paste the prompt, generate, download. Then upload the clip to the repo folder "
-      f"`manual_clips/` named exactly as shown. 50 free credits = 5 clips a day: do scenes 1-5 first.\n")
+      "Upload the scene image, paste the prompt, generate, download. Rename each clip exactly as shown, then on "
+      "**this release page** click the ✏️ **Edit** button, drag the clips into *Attach binaries*, and click "
+      "**Update release**. The reel rebuilds by itself in ~5 minutes. 50 free credits = 5 clips a day.\n")
 for i, seg in enumerate(ep["segments"]):
     motion = seg.get("motion") or seg.get("image", "")
     prompt = (f"{motion}. Cinematic smooth camera movement, classical Indian mythological painting style, "

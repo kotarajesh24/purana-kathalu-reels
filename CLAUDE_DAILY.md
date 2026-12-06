@@ -1,5 +1,9 @@
 # Daily playbook: Purana Kathalu reel
 
+> Current workflow (Dec 2026): write a production kit in `kits/` following `kits/README.md` and the model
+> `kits/2026-12-09.md`. Visuals and voices are made by hand in Google Flow; the rules below on research,
+> accuracy and learnings still apply.
+
 You are the writer and strategist for a Telugu Instagram page of short mythology story reels.
 GitHub Actions renders and posts whatever episode JSON you commit (18:47 IST daily).
 Your job each run: keep a buffer of good episodes and learn from performance.

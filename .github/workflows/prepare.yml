@@ -1,4 +1,5 @@
 name: Prepare episodes (images, voice, AI video, preview)
+# Status checks: a push touching this file re-runs prepare; queued Kaggle jobs are only polled, not resubmitted.
 
 on:
   push:

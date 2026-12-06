@@ -1,7 +1,7 @@
 {
   "brand_te": "పురాణ కథలు",
   "brand_en": "Purana Kathalu",
-  "voice": "te-IN-MohanNeural",
+  "voice": "piper:te_IN-venkatesh-medium",
   "voice_rate": "+0%",
   "cta_te": "ఇలాంటి మరిన్ని పురాణ కథల కోసం మా పేజీని ఫాలో అవ్వండి.",
   "ai_disclosure": "🎨 AI సహాయంతో రూపొందించబడిన వీడియో",
@@ -13,5 +13,6 @@
     "resolution": "1080p",
     "max_seconds_per_reel": 64,
     "usd_per_second": 0.05
-  }
+  },
+  "piper_length_scale": 1.15
 }

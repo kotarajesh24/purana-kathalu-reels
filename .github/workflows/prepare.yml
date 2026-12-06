@@ -4,7 +4,7 @@ name: Prepare episodes (images, voice, AI video, preview)
 on:
   push:
     branches: [main]
-    paths: ["episodes/**", "bot/**", "config.json", ".github/workflows/prepare.yml"]
+    paths: ["episodes/**", "bot/**", "config.json", "manual_clips/**", ".github/workflows/prepare.yml"]
   schedule:
     - cron: "11 8 * * *"   # 13:41 IST safety net, in case a push didn't trigger
   workflow_dispatch:
@@ -88,14 +88,13 @@ jobs:
             W=out/work_$ID
             mkdir -p $W
             if [ "${{ inputs.redo }}" != "true" ] && gh release download "$TAG" -p "$ID.meta.json" -D out --clobber 2>/dev/null; then
-              # done unless some art fell back to placeholders, or AI video is now possible but missing
-              if ! grep -q procedural out/$ID.meta.json && { [ -z "$KAGGLE_USERNAME" ] || ! grep -q '"ai_clips": 0' out/$ID.meta.json; } \
-                 && { [ -z "$GEMINI_API_KEY" ] || { grep -q '"veo_clips"' out/$ID.meta.json && ! grep -q '"veo_clips": 0' out/$ID.meta.json; }; }; then
+              VERDICT=$(python -m bot.needs_redo "$EP" out/$ID.meta.json)
+              if [ "$VERDICT" = "ok" ]; then
                 echo "$ID already prepared"
                 cp out/diagnostics.json out/diagnostics-$ID.json && gh release upload "$TAG" out/diagnostics-$ID.json --clobber
                 continue
               fi
-              echo "$ID needs another pass; reusing its existing files"
+              echo "$ID $VERDICT; reusing its existing files"
               gh release download "$TAG" -p work.tar.gz -D out --clobber && tar xzf out/work.tar.gz -C $W
             fi
             echo "::group::Assets $ID"
@@ -119,5 +118,6 @@ jobs:
             cp out/diagnostics.json out/diagnostics-$ID.json
             gh release upload "$TAG" out/work.tar.gz out/preview-$ID.mp4 out/$ID.meta.json out/diagnostics-$ID.json --clobber
             echo "::endgroup::"
+            python -m bot.flow_kit "$EP" "${{ github.repository }}" > out/kit.md && gh release edit "$TAG" --notes-file out/kit.md
             echo "Preview: https://github.com/${{ github.repository }}/releases/tag/$TAG"
           done

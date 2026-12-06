@@ -53,6 +53,8 @@ def main(ep_path, work):
             continue  # already a Veo clip
         if not img.exists():
             continue
+        if (ROOT / "manual_clips" / f"{ep['id']}-scene{i + 1}.mp4").exists():
+            continue  # hand-made Flow clip already covers this scene
         dur = pick_duration(assets[str(i)]["seconds"] + 0.45)
         if spent + dur > CAP:
             log["errors"].append(f"scene {i}: skipped, per-reel cap of {CAP:.0f}s reached")

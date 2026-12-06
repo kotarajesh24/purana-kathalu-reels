@@ -176,6 +176,28 @@ def render_scene(i, seg, cfg, work, dur, audio, zoom_in):
 
 
 XF = 0.35  # crossfade seconds between scenes
+MANUAL = ROOT / "manual_clips"
+
+
+def manual_clip(eid, i):
+    """Clips made by hand (e.g. Google Flow) are uploaded as manual_clips/<id>-scene<N>.mp4 (N from 1)."""
+    for ext in ("mp4", "MP4", "mov", "MOV"):
+        f = MANUAL / f"{eid}-scene{i + 1}.{ext}"
+        if f.exists():
+            return f
+    return None
+
+
+def import_manual_clips(eid, work, n):
+    used = []
+    for i in range(n):
+        f = manual_clip(eid, i)
+        if f:
+            shutil.copy(f, work / f"clip{i}.mp4")
+            used.append(i + 1)
+    if used:
+        print(f"using hand-made clips for scenes {used}")
+    return used
 
 
 def crossfade_join(files, durs, out):
@@ -234,15 +256,17 @@ def prepare_assets(ep, cfg, work, offline):
                 shutil.copy(work / "img0.jpg", img)  # refreshed each run below
                 a["image_src"] = "reuse"
         audio = Path(a["audio"]) if a.get("audio") else None
-        if not (audio and (work / audio.name).exists() and a.get("voice_ok")):
+        if not (audio and (work / audio.name).exists() and a.get("voice_ok") and a.get("voice") == voice):
             text = EMOJI.sub("", s["say"])
             if offline:
                 f = work / f"voice{i}.wav"
                 a["seconds"], a["voice_ok"] = tts.silent(tts.estimate(text), f), False
             else:
                 f, a["seconds"], a["voice_ok"] = tts.synth(text, voice, work / f"voice{i}.mp3",
-                                                         rate=cfg.get("voice_rate", "+0%"))
+                                                         rate=cfg.get("voice_rate", "+0%"),
+                                                         length_scale=cfg.get("piper_length_scale", 1.0))
             a["audio"] = Path(f).name
+            a["voice"] = voice
         assets[key] = a
         print(f"segment {i + 1}/{len(segs)}: image={a.get('image_src')} voice_ok={a['voice_ok']}")
         mf.write_text(json.dumps(assets, indent=2))
@@ -265,6 +289,7 @@ def render(ep_path, offline=False, out_dir=None, stage="all", require_voice=Fals
     if require_voice and not voice_ok:
         raise SystemExit("Voiceover failed for at least one segment; refusing to make a silent reel.")
 
+    manual = import_manual_clips(eid, work, len(segs))
     last = len(segs) - 1
     if (work / "clip0.mp4").exists() and not (work / f"clip{last}.mp4").exists():
         shutil.copy(work / "clip0.mp4", work / f"clip{last}.mp4")  # outro echoes the opening shot
@@ -286,6 +311,8 @@ def render(ep_path, offline=False, out_dir=None, stage="all", require_voice=Fals
     meta = {"id": eid, "duration": round(total, 2), "voice_ok": voice_ok,
             "images": [assets[str(i)].get("image_src") for i in range(len(segs))],
             "ai_clips": sum((work / f"clip{i}.mp4").exists() for i in range(len(segs))),
+            "voice": cfg.get("voice"),
+            "manual_clips": len(manual),
             "veo_clips": len(json.loads((work / "veo.json").read_text()).get("clips", {})) if (work / "veo.json").exists() else 0,
             "image_errors": sorted({e for i in range(len(segs)) for e in assets[str(i)].get("image_errors", [])})[:6]}
     ks = work / "kaggle_status.json"

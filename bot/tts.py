@@ -62,12 +62,12 @@ def piper_synth(text, name, wav_path, length_scale=1.0):
     return wav_path
 
 
-def synth(text, voice, path, rate="+0%", pitch="+0Hz", retries=3):
+def synth(text, voice, path, rate="+0%", pitch="+0Hz", retries=3, length_scale=1.0):
     """Return (path, seconds, real_voice: bool). voice = Edge name or 'piper:<model>'."""
     if voice.startswith("piper:"):
         wav = str(path).rsplit(".", 1)[0] + ".wav"
         try:
-            piper_synth(text, voice.split(":", 1)[1], wav)
+            piper_synth(text, voice.split(":", 1)[1], wav, length_scale=length_scale)
             return wav, duration(wav), True
         except Exception as e:
             print(f"  piper failed: {e}")

@@ -101,6 +101,8 @@ jobs:
             python -m bot.render "$EP" --stage assets
             gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --prerelease --title "Work files $ID" --notes "Images, voice, AI clips and a preview for episode $ID"
             gh release upload "$TAG" $W/img*.jpg --clobber
+            # Flow kit goes up as soon as the images exist, before the slower AI video steps
+            python -m bot.flow_kit "$EP" "${{ github.repository }}" > out/kit.md && gh release edit "$TAG" --notes-file out/kit.md
             echo "::endgroup::"
             echo "::group::AI video $ID"
             if [ -n "$GEMINI_API_KEY" ]; then
@@ -118,6 +120,5 @@ jobs:
             cp out/diagnostics.json out/diagnostics-$ID.json
             gh release upload "$TAG" out/work.tar.gz out/preview-$ID.mp4 out/$ID.meta.json out/diagnostics-$ID.json --clobber
             echo "::endgroup::"
-            python -m bot.flow_kit "$EP" "${{ github.repository }}" > out/kit.md && gh release edit "$TAG" --notes-file out/kit.md
             echo "Preview: https://github.com/${{ github.repository }}/releases/tag/$TAG"
           done

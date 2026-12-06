@@ -22,7 +22,9 @@ Use web search for:
   an upcoming festival goes on that festival's date.
 - What mythology topics are trending right now in Telugu reels or YouTube shorts and in the news
   (temple events, Tirumala, Srisailam, Bhadrachalam, Sabarimala season, etc.).
-Then pick the story that best combines timeliness, a strong hook, and what `learnings.md` says works.
+Then pick the story that best combines a strong hook and what `learnings.md` says works. **Prefer lesser-known
+but gripping stories** (start from `data/story_bank.md`); widely known stories only on a matching festival day.
+Mark the chosen story `[used <date>]` in the story bank and add new lesser-known finds to it.
 Rotate sources: Ramayana, Mahabharata, Bhagavatam, Shiva and Devi Puranas, Telugu temple legends
 (sthala puranas), stories of devotees and saints.
 

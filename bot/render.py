@@ -243,8 +243,11 @@ def prepare_assets(ep, cfg, work, offline):
         a = assets.get(key, {})
         img = work / f"img{i}.jpg"
         # regenerate when it was placeholder art, or the prompt / style / model changed
-        key = images.image_key(s["image"]) if s.get("image") else None
-        retry_art = not offline and (a.get("image_src") == "procedural" or (key and a.get("image_key") != key))
+        ikey = images.image_key(s["image"]) if s.get("image") else None
+        # regenerate only when it was placeholder art with online images allowed, or the prompt changed
+        online = cfg.get("image_source", "auto") != "manual"
+        retry_art = not offline and ((online and a.get("image_src") == "procedural")
+                                     or (ikey and a.get("image_key") != ikey))
         if retry_art:
             (work / f"clip{i}.mp4").unlink(missing_ok=True)
         if not img.exists() or retry_art or not s.get("image"):
@@ -252,9 +255,9 @@ def prepare_assets(ep, cfg, work, offline):
                 seed = int(s.get("seed", zlib.crc32(eid.encode()) % 10000 + i))
                 images.ERRORS.clear()
                 a["image_src"] = images.get_image(s["image"], img, seed=seed,
-                                                     allow_online=not offline and cfg.get("image_source", "auto") != "manual")
+                                                     allow_online=not offline and online)
                 a["image_errors"] = sorted(set(images.ERRORS))[:3]
-                a["image_key"] = key
+                a["image_key"] = ikey
             else:
                 # outro: reuse the first scene's art so the ending matches the hook
                 shutil.copy(work / "img0.jpg", img)  # refreshed each run below
@@ -297,14 +300,18 @@ def render(ep_path, offline=False, out_dir=None, stage="all", require_voice=Fals
     last = len(segs) - 1
     if (work / "clip0.mp4").exists() and not (work / f"clip{last}.mp4").exists():
         shutil.copy(work / "clip0.mp4", work / f"clip{last}.mp4")  # outro echoes the opening shot
-    files = []
+    files, durs = [], []
     for i, s in enumerate(segs):
         a = assets[str(i)]
         dur = a["seconds"] + 0.45
+        clip = work / f"clip{i}.mp4"
+        if clip.exists() and clip.stat().st_size > 10000 and i < len(segs) - 1:
+            dur = max(dur, min(tts.duration(clip), 9.0))  # let a hand-made clip play out in full
+        durs.append(dur)
         files.append(render_scene(i, s, cfg, work, dur, work / a["audio"], zoom_in=(i % 2 == 0)))
 
     joined = work / "joined.mp4"
-    crossfade_join(files, [assets[str(i)]["seconds"] + 0.45 for i in range(len(segs))], joined)
+    crossfade_join(files, durs, joined)
     total = tts.duration(joined)
     bgm = music.tanpura(total, work / "music.wav", seed=zlib.crc32(eid.encode()) % 100)
     final = out_dir / f"{eid}.mp4"

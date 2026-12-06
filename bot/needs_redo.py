@@ -13,7 +13,7 @@ meta = json.loads(Path(sys.argv[2]).read_text())
 cfg = json.loads((ROOT / "config.json").read_text(encoding="utf-8"))
 manual = len(list((ROOT / "manual_clips").glob(f"{ep['id']}-scene*.*")))
 reasons = []
-if "procedural" in meta.get("images", []):
+if "procedural" in meta.get("images", []) and cfg.get("image_source", "auto") != "manual":
     reasons.append("placeholder art")
 from bot.images import image_key  # noqa: E402
 want = [image_key(seg["image"]) for seg in ep["segments"]]

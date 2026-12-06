@@ -17,10 +17,20 @@ from PIL import Image, ImageDraw, ImageFilter
 W, H = 1080, 1920
 
 STYLE = (
-    "classical Indian mythological painting, in the style of Raja Ravi Varma and Tanjore art, "
-    "rich saffron gold and deep blue palette, divine glowing light, cinematic composition, "
-    "highly detailed, reverent and respectful depiction, vertical 9:16 frame, no text, no watermark"
+    "Highly detailed epic digital painting in classical Indian mythological art style, Raja Ravi Varma "
+    "realism blended with modern cinematic concept art, dramatic volumetric lighting, rich jewel tones of "
+    "saffron, gold, deep blue and crimson, intricate ornaments and textures, expressive faces, sharp focus, "
+    "masterpiece quality, vertical 9:16 composition, reverent and respectful depiction, no text, no watermark"
 )
+# Bump when the style or model changes, so cached images get regenerated.
+IMAGE_VERSION = "v2-klein9b"
+CF_MODELS = ["@cf/black-forest-labs/flux-2-klein-9b", "@cf/black-forest-labs/flux-2-klein-4b",
+             "@cf/black-forest-labs/flux-1-schnell"]
+
+
+def image_key(prompt):
+    import hashlib
+    return hashlib.sha1(f"{IMAGE_VERSION}|{prompt}|{STYLE}".encode()).hexdigest()[:12]
 
 
 def _cover(img, w=W, h=H):
@@ -32,16 +42,33 @@ def _cover(img, w=W, h=H):
 
 
 def _cloudflare(prompt, seed):
+    """Try Cloudflare's best free-tier image models in order; returns (image, model) or None."""
     import requests
     acct, token = os.environ.get("CF_ACCOUNT_ID"), os.environ.get("CF_API_TOKEN")
     if not (acct and token):
         return None
-    url = f"https://api.cloudflare.com/client/v4/accounts/{acct}/ai/run/@cf/black-forest-labs/flux-1-schnell"
-    r = requests.post(url, headers={"Authorization": f"Bearer {token}"},
-                      json={"prompt": prompt, "steps": 8, "seed": seed}, timeout=120)
-    r.raise_for_status()
-    b64 = r.json()["result"]["image"]
-    return Image.open(io.BytesIO(base64.b64decode(b64)))
+    last = None
+    for model in CF_MODELS:
+        url = f"https://api.cloudflare.com/client/v4/accounts/{acct}/ai/run/{model}"
+        hdr = {"Authorization": f"Bearer {token}"}
+        try:
+            if "flux-2" in model:  # multipart form, supports vertical sizes
+                r = requests.post(url, headers=hdr, timeout=180, files={
+                    "prompt": (None, prompt[:2000]), "width": (None, "1088"),
+                    "height": (None, "1920"), "seed": (None, str(seed))})
+            else:  # flux-1-schnell: square only
+                r = requests.post(url, headers=hdr, json={"prompt": prompt[:2000], "steps": 8, "seed": seed}, timeout=120)
+            if r.headers.get("content-type", "").startswith("image"):
+                return Image.open(io.BytesIO(r.content)), model
+            body = r.json()
+            img = (body.get("result") or {}).get("image") if isinstance(body, dict) else None
+            if r.ok and img:
+                return Image.open(io.BytesIO(base64.b64decode(img))), model
+            last = f"{model}: {r.status_code} {str(body)[:200]}"
+        except Exception as e:
+            last = f"{model}: {e}"
+        _note("cloudflare", last)
+    return None
 
 
 def _pollinations(prompt, seed):
@@ -136,14 +163,10 @@ def get_image(prompt, out_path, seed=0, allow_online=True):
     """Save a 1080x1920 JPEG to out_path. Returns the source used."""
     full = f"{prompt}. {STYLE}"
     if allow_online:
-        try:
-            im = _cloudflare(full, seed)
-            if im is not None:
-                _cover(im).save(out_path, quality=93)
-                return "cloudflare"
-        except Exception as e:
-            body = getattr(getattr(e, "response", None), "text", "")
-            _note("cloudflare", f"{e} {body[:200]}")
+        got = _cloudflare(full, seed)
+        if got is not None:
+            _cover(got[0]).save(out_path, quality=94)
+            return "cloudflare:" + got[1].rsplit("/", 1)[-1]
         for attempt in range(4):
             # anonymous Pollinations allows roughly one image every ~15 s
             wait = 18 - (time.time() - _last_pollinations[0])

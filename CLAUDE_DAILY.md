@@ -52,6 +52,10 @@ Rules:
 - Always fill `motion` for every segment: one concrete movement for Veo (e.g. "Garuda swoops down
   toward the lake, wings spread, chakra spinning"). Veo animates the scene image, so describe how
   it moves, not a new scene.
+- Image prompts are drawn with no memory between scenes, so every prompt must fully describe each
+  character's look every time (e.g. Shiva: blue-grey skin, third eye, crescent moon and Ganga in matted
+  top-knot, cobra around neck, rudraksha, tiger skin). Write 40-80 words per prompt: subject, action,
+  setting, lighting, camera framing. The renderer adds the art style.
 - Image prompts: one clear subject and action per scene (image-to-video works best with simple,
   centred compositions). Describe the scene concretely (characters, setting, light, mood). The renderer
   adds the art style. No text in images, no real or living people, no film stills or characters.

@@ -15,6 +15,10 @@ manual = len(list((ROOT / "manual_clips").glob(f"{ep['id']}-scene*.*")))
 reasons = []
 if "procedural" in meta.get("images", []):
     reasons.append("placeholder art")
+from bot.images import image_key  # noqa: E402
+want = [image_key(seg["image"]) for seg in ep["segments"]]
+if meta.get("image_keys", [])[:len(want)] != want:
+    reasons.append("new image prompts or image model")
 if meta.get("voice") != cfg.get("voice"):
     reasons.append("voice changed")
 if meta.get("manual_clips", 0) != manual:

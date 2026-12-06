@@ -242,7 +242,9 @@ def prepare_assets(ep, cfg, work, offline):
         key = str(i)
         a = assets.get(key, {})
         img = work / f"img{i}.jpg"
-        retry_art = a.get("image_src") == "procedural" and not offline  # try real AI art again
+        # regenerate when it was placeholder art, or the prompt / style / model changed
+        key = images.image_key(s["image"]) if s.get("image") else None
+        retry_art = not offline and (a.get("image_src") == "procedural" or (key and a.get("image_key") != key))
         if retry_art:
             (work / f"clip{i}.mp4").unlink(missing_ok=True)
         if not img.exists() or retry_art or not s.get("image"):
@@ -251,6 +253,7 @@ def prepare_assets(ep, cfg, work, offline):
                 images.ERRORS.clear()
                 a["image_src"] = images.get_image(s["image"], img, seed=seed, allow_online=not offline)
                 a["image_errors"] = sorted(set(images.ERRORS))[:3]
+                a["image_key"] = key
             else:
                 # outro: reuse the first scene's art so the ending matches the hook
                 shutil.copy(work / "img0.jpg", img)  # refreshed each run below
@@ -313,6 +316,7 @@ def render(ep_path, offline=False, out_dir=None, stage="all", require_voice=Fals
             "ai_clips": sum((work / f"clip{i}.mp4").exists() for i in range(len(segs))),
             "voice": cfg.get("voice"),
             "manual_clips": len(manual),
+            "image_keys": [assets[str(i)].get("image_key") for i in range(len(segs))],
             "veo_clips": len(json.loads((work / "veo.json").read_text()).get("clips", {})) if (work / "veo.json").exists() else 0,
             "image_errors": sorted({e for i in range(len(segs)) for e in assets[str(i)].get("image_errors", [])})[:6]}
     ks = work / "kaggle_status.json"
